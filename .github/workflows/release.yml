@@ -1,11 +1,11 @@
 # Сборка на Windows встроенным компилятором .NET Framework.
-# Пуш в main — только проверка сборки; тег v* — сборка и релиз с File2Srv.exe.
+# Пуш в main: сборка, и если версии из src/Program.cs (AssemblyVersion) ещё нет в релизах —
+# создаётся релиз vX.Y.Z с File2Srv.exe. Новый релиз = поднять версию в Program.cs.
 name: build
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
   pull_request:
   workflow_dispatch:
 
@@ -28,8 +28,15 @@ jobs:
           path: File2Srv.exe
 
       - name: Release
-        if: startsWith(github.ref, 'refs/tags/v')
+        if: github.ref == 'refs/heads/main'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" File2Srv.exe --title "File2Srv $GITHUB_REF_NAME" --generate-notes
+        run: |
+          ver=$(sed -n 's/.*AssemblyVersion("\([0-9]*\.[0-9]*\.[0-9]*\).*/\1/p' src/Program.cs)
+          tag="v$ver"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release $tag already exists, skipping"
+          else
+            gh release create "$tag" File2Srv.exe --target "$GITHUB_SHA" --title "File2Srv $tag" --generate-notes
+          fi
